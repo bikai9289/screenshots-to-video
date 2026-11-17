@@ -1,5 +1,22 @@
 import { expect, test } from '@playwright/test';
 
+test('auth entry pages exclude localized and callback URLs from search in SSR', async ({
+  request,
+}) => {
+  for (const prefix of ['', '/zh']) {
+    for (const path of ['/sign-in', '/sign-up']) {
+      for (const suffix of ['', '?callbackUrl=%2Fstudio']) {
+        const response = await request.get(prefix + path + suffix);
+        expect(response.status()).toBe(200);
+        const html = await response.text();
+        const robots = html.match(/<meta\b[^>]*name="robots"[^>]*>/gi) ?? [];
+        expect(robots).toHaveLength(1);
+        expect(robots[0]).toContain('content="noindex, follow"');
+      }
+    }
+  }
+});
+
 test('scenario pages are crawlable, localized and linked by sitemap', async ({
   request,
 }) => {

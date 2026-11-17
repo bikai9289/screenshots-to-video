@@ -1,5 +1,10 @@
 # Upgrading an existing project
 
+## 2026-11-17: Authentication page indexing
+
+- Sign-in and sign-up now emit `noindex, follow` in server-rendered HTML, including localized and callback-query URLs. Deploy the updated build to apply this policy; existing indexed URLs are removed only after the search engine recrawls them.
+- Keep these routes and Studio accessible to search crawlers so they can read the `noindex` directive. No database migration or environment change is required.
+
 ## 2026-11-07: Duration-based video credits (migration required)
 
 - Apply `drizzle/sqlite/0001_previous_anthem.sql` before deploying credit-aware code on D1/SQLite. It only adds `screenshot_credit_allocation` and its indexes; it does not rewrite historical orders or tasks. Review the SQL before production application. Development schema was synced using `db:push`. PostgreSQL/MySQL templates include the matching table; generate a migration for that dialect before upgrading those deployments.
