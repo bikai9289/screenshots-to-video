@@ -210,16 +210,6 @@ export const Route = createRootRoute({
           content:
             'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
         },
-        {
-          name: 'googlebot',
-          content:
-            'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
-        },
-        {
-          name: 'bingbot',
-          content:
-            'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
-        },
         { property: 'og:site_name', content: appName },
         { property: 'og:type', content: 'website' },
         { property: 'og:title', content: appName },

@@ -1,6 +1,11 @@
 import { Route } from '@/routes/api/config/public';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  appendResponseHeader,
+  applySecurityHeaders,
+} from '@/lib/scanner-probe';
+
 const mocks = vi.hoisted(() => ({ configs: vi.fn() }));
 vi.mock('@/modules/config/service', () => ({
   getAllConfigs: mocks.configs,
@@ -44,6 +49,70 @@ describe('public configuration edge caching', () => {
     expect(mocks.configs).toHaveBeenCalledWith({ throwOnError: true });
     expect(put).toHaveBeenCalledOnce();
   });
+  it('returns a mutable response when Workers edge cache returns immutable headers', async () => {
+    let stored: Response | undefined;
+    const freezeResponseHeaders = (res: Response) => {
+      const cloned = res.clone();
+      const immutableHeaders = new Proxy(cloned.headers, {
+        get(target, prop, receiver) {
+          if (prop === 'set' || prop === 'append' || prop === 'delete') {
+            return () => {
+              throw new TypeError("Can't modify immutable headers.");
+            };
+          }
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      Object.defineProperty(cloned, 'headers', { value: immutableHeaders });
+      return cloned;
+    };
+    const put = vi.fn(async (_key: Request, response: Response) => {
+      stored = response;
+    });
+    vi.stubGlobal('caches', {
+      default: {
+        match: async () => (stored ? freezeResponseHeaders(stored) : undefined),
+        put,
+      },
+    });
+    mocks.configs.mockResolvedValue({
+      app_name: 'Test',
+      stripe_secret_key: 'test-only-private-value',
+      stripe_enabled: 'true',
+    });
+
+    const miss = applySecurityHeaders(await request());
+    expect(miss.status).toBe(200);
+    expect(miss.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    const hit = applySecurityHeaders(
+      appendResponseHeader(await request(), 'Set-Cookie', 'utm_source=test')
+    );
+    expect(hit.status).toBe(200);
+    expect(hit.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(hit.headers.get('Set-Cookie')).toContain('utm_source=test');
+    expect(await hit.json()).toMatchObject({
+      code: 0,
+      data: { app_name: 'Test', screenshots_purchase_available: 'true' },
+    });
+    expect(mocks.configs).toHaveBeenCalledTimes(1);
+  });
+
+  it('safely attaches security and cookie headers to immutable responses such as redirects', () => {
+    const redirect = Response.redirect('https://example.test/studio', 302);
+    const withCookie = appendResponseHeader(
+      redirect,
+      'Set-Cookie',
+      'utm_source=demo; Path=/'
+    );
+    const secured = applySecurityHeaders(withCookie);
+    expect(secured.status).toBe(302);
+    expect(secured.headers.get('location')).toBe('https://example.test/studio');
+    expect(secured.headers.get('set-cookie')).toContain('utm_source=demo');
+    expect(secured.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   it('does not turn a database error into a cached unavailable or available decision', async () => {
     const put = vi.fn();
     vi.stubGlobal('caches', { default: { match: async () => undefined, put } });

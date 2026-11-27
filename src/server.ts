@@ -11,6 +11,7 @@ import {
   sanitizeUtm,
 } from './lib/cookie';
 import {
+  appendResponseHeader,
   applySecurityHeaders,
   getProbeBlockResponse,
 } from './lib/scanner-probe';
@@ -111,7 +112,7 @@ async function handleRequest(req: Request): Promise<Response> {
       ),
       302
     );
-  const response = await paraglideMiddleware(req, () => handler.fetch(req));
+  let response = await paraglideMiddleware(req, () => handler.fetch(req));
   // First-touch attribution: remember UTM params for 30 days so sign-up can
   // stamp them onto the user row. Never overwrite an existing cookie.
   const params = new URL(req.url).searchParams;
@@ -121,7 +122,8 @@ async function handleRequest(req: Request): Promise<Response> {
     if (!value || getCookieFromHeader(cookieHeader, key)) continue;
     const sanitized = sanitizeUtm(value);
     if (sanitized) {
-      response.headers.append(
+      response = appendResponseHeader(
+        response,
         'Set-Cookie',
         `${key}=${encodeURIComponent(sanitized)}; ${ATTRIBUTION_COOKIE_ATTRS}`
       );
@@ -141,12 +143,12 @@ async function handleRequest(req: Request): Promise<Response> {
       appHost(),
     ]);
     if (sanitized) {
-      response.headers.append(
+      response = appendResponseHeader(
+        response,
         'Set-Cookie',
         `${REFERRER_COOKIE}=${encodeURIComponent(sanitized)}; ${ATTRIBUTION_COOKIE_ATTRS}`
       );
     }
   }
-  applySecurityHeaders(response);
-  return response;
+  return applySecurityHeaders(response);
 }

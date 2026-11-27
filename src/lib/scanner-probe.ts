@@ -56,12 +56,45 @@ export function getProbeBlockResponse(req: Request): Response | null {
   });
 }
 
-/** Attach baseline security headers when missing. */
+function cloneMutableResponse(response: Response): Response {
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: new Headers(response.headers),
+  });
+}
+
+/** Append a header safely even when the Response has immutable headers (e.g. Workers Cache API / redirects). */
+export function appendResponseHeader(
+  response: Response,
+  name: string,
+  value: string
+): Response {
+  try {
+    response.headers.append(name, value);
+    return response;
+  } catch {
+    const mutable = cloneMutableResponse(response);
+    mutable.headers.append(name, value);
+    return mutable;
+  }
+}
+
+/** Attach baseline security headers when missing, cloning if headers are immutable. */
 export function applySecurityHeaders(response: Response): Response {
-  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
-    if (!response.headers.has(key)) {
-      response.headers.set(key, value);
+  const missing = Object.entries(SECURITY_HEADERS).filter(
+    ([key]) => !response.headers.has(key)
+  );
+  if (missing.length === 0) return response;
+
+  let target = response;
+  for (const [key, value] of missing) {
+    try {
+      target.headers.set(key, value);
+    } catch {
+      target = cloneMutableResponse(target);
+      target.headers.set(key, value);
     }
   }
-  return response;
+  return target;
 }

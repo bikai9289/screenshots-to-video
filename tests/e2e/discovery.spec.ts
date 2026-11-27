@@ -12,8 +12,18 @@ test('auth entry pages exclude localized and callback URLs from search in SSR', 
         const robots = html.match(/<meta\b[^>]*name="robots"[^>]*>/gi) ?? [];
         expect(robots).toHaveLength(1);
         expect(robots[0]).toContain('content="noindex, follow"');
+        expect(html).not.toMatch(/<meta\b[^>]*name="(?:googlebot|bingbot)"/i);
       }
     }
+  }
+  for (const path of ['/studio', '/zh/studio']) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    const robots = html.match(/<meta\b[^>]*name="robots"[^>]*>/gi) ?? [];
+    expect(robots).toHaveLength(1);
+    expect(robots[0]).toContain('content="noindex, nofollow"');
+    expect(html).not.toMatch(/<meta\b[^>]*name="(?:googlebot|bingbot)"/i);
   }
 });
 

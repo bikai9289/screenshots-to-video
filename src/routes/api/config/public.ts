@@ -52,7 +52,16 @@ async function GET({ request }: { request: Request }) {
     method: 'GET',
   });
   const cached = await edge?.match(cacheKey).catch(() => undefined);
-  if (cached) return cached;
+  if (cached) {
+    // Cloudflare's Cache API returns a Response with immutable headers; wrap it
+    // in a fresh Response so downstream middleware (security headers, cookies)
+    // can safely inspect or attach headers without throwing TypeError.
+    return new Response(cached.body, {
+      status: cached.status,
+      statusText: cached.statusText,
+      headers: new Headers(cached.headers),
+    });
+  }
   const configs = await getAllConfigs({ throwOnError: true });
   const result = filterPublicConfigs(configs, publicKeys);
   result.mock = configs.mock?.trim() === '1' ? '1' : '0';
@@ -96,7 +105,11 @@ export const Route = createFileRoute('/api/config/public')({
       GET: async (context) => {
         try {
           return await GET(context);
-        } catch {
+        } catch (error) {
+          console.error(
+            '[api/config/public] failed to load public config:',
+            error
+          );
           return respJson(
             5111,
             'Could not check availability. Checkout will verify current settings.',
